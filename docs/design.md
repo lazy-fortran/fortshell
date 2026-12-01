@@ -135,6 +135,9 @@ Built only from parts already in use:
 5. Conversation, tracked items and background jobs, as far as they are still
    needed then.
 
+[documents-and-ai.md](documents-and-ai.md) splits the document kinds, the two
+hosts and the shared AI layer into repositories.
+
 ## Decks and interactive content
 
 Typst stays the deck source. It provides math typesetting, computed content
