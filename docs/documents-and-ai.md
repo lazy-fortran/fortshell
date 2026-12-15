@@ -1,11 +1,13 @@
 # Documents, editors and AI
 
-Two hosts share one library stack. [fortedit](https://github.com/lazy-fortran/fortedit)
-is the keyboard-driven source editor, local and in the terminal. FortShell hosts
-every other kind of document, on its canvas or in a single-document window for
-ordinary file work. AI works the same way in both: point at a target, type or
-speak a request, review a proposal, apply it. [design.md](design.md) describes
-FortShell itself.
+One library stack serves two kinds of host. Standalone applications open one
+or a few kinds in classic windows: [fortoffice](https://github.com/lazy-fortran/fortoffice)
+for Word, LaTeX and Typst pages, sheets and slides,
+[fortedit](https://github.com/lazy-fortran/fortedit) (`fed`) for source, local
+and in the terminal, and [fortphoto](https://github.com/lazy-fortran/fortphoto)
+for photos. FortShell hosts every kind document-centrically on its canvas. AI
+works the same way in all of them: point at a target, type or speak a request,
+review a proposal, apply it. [design.md](design.md) describes FortShell itself.
 
 ## Layers
 
@@ -13,10 +15,15 @@ FortShell itself.
 |---|---|---|
 | Engine | One file format: model, typed edit operations, AI context and proposals, rendering, map between rendered objects and source | yes (CLI, MCP server, tests) |
 | Kind | An engine plus its FortUI view | no |
-| Host | Opens files, arranges kinds, invokes AI: fortedit and FortShell | no |
+| Host | Opens files, arranges kinds, binds the kinds' commands, invokes AI: the standalone applications and FortShell | no |
 
 The registry of artifact kinds, which design.md places in FortShell's core,
-lives in the library forthost, so that both hosts share it.
+lives in the library forthost, so that every host shares it. A kind declares
+its commands in FortUI's registry and binds no keys or gestures, as Slopshell's
+kinds had no gesture model of their own. Standalone hosts bind the commands to
+menus, toolbars and shortcuts. FortShell binds them to typing, voice, pen and
+a command palette, without chrome. All hosts draw pages through FortUI's
+`page_view`.
 
 ## Engine and kind interface
 
@@ -57,7 +64,8 @@ its own diff: text diff, Word tracked changes, cell diff, page before and after.
 | [fortooxml](https://github.com/lazy-fortran/fortooxml) | Engine | docx and xlsx packages read and patched without loss |
 | [fortsheet](https://github.com/lazy-fortran/fortsheet) | Engine | Cells, formulas, recalculation, CSV and xlsx |
 | [fortink](https://github.com/lazy-fortran/fortink) | Engine | Strokes and ink layers |
-| [fortoffice](https://github.com/lazy-fortran/fortoffice) | Kinds | Page, sheet and slide kinds |
+| [fortoffice](https://github.com/lazy-fortran/fortoffice) | Kinds and host | docx, WYSIWYM page, sheet and slide kinds, and the `fortoffice` application |
+| [fortphoto](https://github.com/lazy-fortran/fortphoto) | Kind and host | Photo kind with its edit list, and the `fortphoto` application |
 | fortshell | Host | Every kind on one canvas or in a single-document window, ink on every page, conversation history, background jobs |
 
 ```mermaid
@@ -72,6 +80,7 @@ flowchart BT
     INK --> SH
     E --> SH[fortshell]
     O --> SH
+    H --> PH[fortphoto] --> SH
 ```
 
 Arrows point from a dependency to its user, and none points back. fortui's own
@@ -82,11 +91,11 @@ forthost's protocol, and a host compiles in the built-in ones it lists.
 
 WYSIWYM (what you see is what you mean) editing changes the rendered page while
 the source stays canonical. These page views are not fortedit extensions.
-fortedit shows a read-only preview from forthost-extensions on the desktop and
-in the terminal, scrolled in step with the source. FortShell's page kind embeds
-fortedit's code view as its source pane instead. A `.typ` file then opens in a
-FortShell window with source and editable page side by side, or in fortedit with
-source and preview. Two facts force this split:
+fortedit shows a read-only preview from forthost-extensions on the desktop,
+drawn by FortUI's `page_view` and scrolled in step with the source. fortoffice's
+page kind embeds fortedit's code view as its source pane instead. A `.typ` file
+then opens with source and editable page side by side in `fortoffice` or in
+FortShell, or in fortedit with source and preview. Two facts force this split:
 
 1. Typing into the page must reach the buffer and the typesetter within one
    frame, which an extension behind a pipe cannot do.
