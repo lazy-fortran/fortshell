@@ -239,7 +239,7 @@ Slopshell stays unchanged. FortShell takes over once it covers the work.
 | --- | --- | --- |
 | Typst compiler (wasm) | rendering and editing decks | tx |
 | pdf.js | showing imported PDFs | none planned for arbitrary PDFs |
-| pdf-lib | PDF export | own PDF writer in Fortran |
+| pdf-lib | PDF export | [fortpdf](https://github.com/lazy-fortran/fortpdf) |
 | perfect-freehand | ink comparison renderer | remove with the comparison |
 
 The core and the server have none. The remaining ones sit in replaceable
