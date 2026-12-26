@@ -4,7 +4,8 @@ program test_server
     use, intrinsic :: iso_c_binding, only: c_int
     use fortweb_posix, only: sock_bound_port, sock_close, sock_recv, sock_send_all, &
         sock_set_timeouts, tcp_connect, tcp_listen
-    use fortweb_proc, only: proc_exit, proc_fork, proc_pid, proc_wait_any
+    use fortweb_proc, only: proc_exit, proc_fork, proc_wait_any
+    use fortstd_system, only: system_process_id
     use fortweb_server, only: web_serve
     use fortshell_auth, only: auth_init
     use fortshell_server, only: server_configure, server_handle
@@ -32,7 +33,7 @@ program test_server
     integer :: lfd, port, stat, server, unit, k, fd, i, writer, pid, status
     integer(c_int) :: rc
 
-    write (name, '(a,i0)') 'test_server_', proc_pid()
+    write (name, '(a,i0)') 'test_server_', system_process_id()
     root = trim(name)
     data = root//'/data'
     web = root//'/web'

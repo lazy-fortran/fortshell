@@ -3,7 +3,7 @@ module fortshell_auth
     !! of tokens and sessions are stored, so the data directory alone does not
     !! grant access.
     use fortweb_proc, only: random_hex
-    use fx_hash, only: sha256_string
+    use fortstd_hash, only: sha256_string
     implicit none
     private
 

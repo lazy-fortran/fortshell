@@ -3,8 +3,12 @@ module fortshell_store
     !! client sends numbered batches; a batch is acknowledged only after it is
     !! on disk, and a repeated batch is acknowledged again without being
     !! stored twice, so a client may resend until it sees the acknowledgement.
-    use, intrinsic :: iso_c_binding
     use, intrinsic :: iso_fortran_env, only: int64
+    use fortstd_status, only: status_t
+    use fortstd_string, only: string_list_t
+    use fortstd_system, only: file_t, file_info_t, file_open, file_close, file_info, &
+        file_lock, file_read_all, file_sync, file_write_all, file_write_at, &
+        folder_create, folder_list, CREATE_IF_MISSING, OPEN_READ_WRITE, OPEN_WRITE
     implicit none
     private
 
@@ -13,73 +17,7 @@ module fortshell_store
 
     integer, parameter, public :: STORE_OK = 0, STORE_GAP = 1, STORE_IO = 2
 
-    integer(c_int), parameter :: LOCK_EX = 2
-
-    ! struct dirent of glibc on 64-bit Linux.
-    type, bind(C) :: dirent_t
-        integer(c_int64_t) :: ino, off
-        integer(c_short) :: reclen
-        character(kind=c_char) :: kind
-        character(kind=c_char) :: name(256)
-    end type dirent_t
-
-    interface
-        function c_creat(path, mode) bind(C, name='creat') result(fd)
-            import :: c_char, c_int
-            character(kind=c_char), intent(in) :: path(*)
-            integer(c_int), value :: mode
-            integer(c_int) :: fd
-        end function c_creat
-
-        function c_flock(fd, op) bind(C, name='flock') result(rc)
-            import :: c_int
-            integer(c_int), value :: fd, op
-            integer(c_int) :: rc
-        end function c_flock
-
-        function c_fsync(fd) bind(C, name='fsync') result(rc)
-            import :: c_int
-            integer(c_int), value :: fd
-            integer(c_int) :: rc
-        end function c_fsync
-
-        function c_close(fd) bind(C, name='close') result(rc)
-            import :: c_int
-            integer(c_int), value :: fd
-            integer(c_int) :: rc
-        end function c_close
-
-        function c_opendir(path) bind(C, name='opendir') result(dir)
-            import :: c_char, c_ptr
-            character(kind=c_char), intent(in) :: path(*)
-            type(c_ptr) :: dir
-        end function c_opendir
-
-        function c_readdir(dir) bind(C, name='readdir') result(entry)
-            import :: c_ptr
-            type(c_ptr), value :: dir
-            type(c_ptr) :: entry
-        end function c_readdir
-
-        function c_closedir(dir) bind(C, name='closedir') result(rc)
-            import :: c_ptr, c_int
-            type(c_ptr), value :: dir
-            integer(c_int) :: rc
-        end function c_closedir
-
-        function c_rename(from, to) bind(C, name='rename') result(rc)
-            import :: c_char, c_int
-            character(kind=c_char), intent(in) :: from(*), to(*)
-            integer(c_int) :: rc
-        end function c_rename
-
-        function c_mkdir(path, mode) bind(C, name='mkdir') result(rc)
-            import :: c_char, c_int
-            character(kind=c_char), intent(in) :: path(*)
-            integer(c_int), value :: mode
-            integer(c_int) :: rc
-        end function c_mkdir
-    end interface
+    integer, parameter :: PRIVATE_FILE = int(o'600'), PRIVATE_FOLDER = int(o'700')
 
 contains
 
@@ -119,19 +57,21 @@ contains
         integer(int64), intent(out) :: size
         integer, intent(out) :: stat
         character(len=:), allocatable :: dir, record
-        integer(c_int) :: lock, rc
-        integer :: last, unit, ios
-        character(len=24) :: head
+        type(file_t) :: lock, log
+        type(file_info_t) :: info
+        type(status_t) :: status, closing
+        integer :: last, ios
 
         size = -1
         stat = STORE_IO
         dir = data//'/docs/'//doc
         call make_dir(dir, ios)
         if (ios /= 0) return
-        lock = c_creat(dir//'/lock'//c_null_char, int(o'600', c_int))
-        if (lock < 0) return
-        if (c_flock(lock, LOCK_EX) /= 0) then
-            rc = c_close(lock)
+        call file_open(lock, dir//'/lock', OPEN_READ_WRITE, status, CREATE_IF_MISSING, PRIVATE_FILE)
+        if (.not. status%ok()) return
+        call file_lock(lock, status)
+        if (.not. status%ok()) then
+            call file_close(lock, closing)
             return
         end if
         last = last_seq(dir, client)
@@ -142,25 +82,21 @@ contains
             size = store_size(data, doc)
             stat = STORE_GAP
         else
-            write (head, '(i0)') len(batch)
-            record = client//' '//trim(itoa(seq))//' '//trim(head)//achar(10)//batch//achar(10)
-            open (newunit=unit, file=dir//'/log', access='stream', form='unformatted', &
-                position='append', status='unknown', action='write', iostat=ios)
-            if (ios == 0) write (unit, iostat=ios) record
-            if (ios == 0) flush (unit, iostat=ios)
-            if (ios == 0) then
-                ! gfortran's fnum gives the descriptor; the server is built with gfortran.
-                if (c_fsync(int(fnum(unit), c_int)) /= 0) ios = 1
-            end if
-            if (ios == 0) close (unit, iostat=ios)
-            if (ios == 0) call write_text(dir//'/client-'//client, itoa(seq), ios)
-            if (ios == 0) then
+            record = client//' '//itoa(seq)//' '//itoa(len(batch))//achar(10)//batch//achar(10)
+            call file_open(log, dir//'/log', OPEN_WRITE, status, CREATE_IF_MISSING)
+            if (status%ok()) call file_info(log, info, status)
+            if (status%ok()) call file_write_at(log, info%size, record, len(record, int64), status)
+            if (status%ok()) call file_sync(log, status)
+            call file_close(log, closing)
+            if (status%ok()) status = closing
+            if (status%ok()) call file_write_all(dir//'/client-'//client, itoa(seq), status)
+            if (status%ok()) then
                 size = store_size(data, doc)
-                call write_text(store_changes_dir(data)//'/'//doc, itoa64(size), ios)
+                call file_write_all(store_changes_dir(data)//'/'//doc, itoa64(size), status)
                 stat = STORE_OK
             end if
         end if
-        rc = c_close(lock)
+        call file_close(lock, closing)
     end subroutine store_append
 
     function store_size(data, doc) result(size)
@@ -200,75 +136,42 @@ contains
     function store_list(data) result(json)
         !! {"docs":{"id":size,...}} from the change files, one per document.
         character(len=*), intent(in) :: data
-        character(len=:), allocatable :: json, name
-        type(c_ptr) :: dir, entry
-        type(dirent_t), pointer :: d
-        integer(c_int) :: rc
-        integer :: n, k
+        character(len=:), allocatable :: json
+        type(string_list_t) :: names
+        type(status_t) :: status
+        integer, allocatable :: kinds(:)
+        integer :: k
 
         json = '{"docs":{'
-        n = 0
-        dir = c_opendir(store_changes_dir(data)//c_null_char)
-        if (c_associated(dir)) then
-            do
-                entry = c_readdir(dir)
-                if (.not. c_associated(entry)) exit
-                call c_f_pointer(entry, d)
-                k = 0
-                do while (k < size(d%name))
-                    if (d%name(k + 1) == c_null_char) exit
-                    k = k + 1
-                end do
-                name = transfer(d%name(1:k), repeat(' ', k))
-                if (.not. valid_id(name)) cycle
-                if (n > 0) json = json//','
-                json = json//'"'//name//'":'//trim(itoa64(store_size(data, name)))
-                n = n + 1
-            end do
-            rc = c_closedir(dir)
-        end if
+        call folder_list(store_changes_dir(data), names, kinds, status)
+        do k = 1, names%n
+            if (.not. valid_id(names%items(k)%s)) cycle
+            if (json(len(json):) /= '{') json = json//','
+            json = json//'"'//names%items(k)%s//'":'//itoa64(store_size(data, names%items(k)%s))
+        end do
         json = json//'}}'
     end function store_list
 
     integer function last_seq(dir, client) result(seq)
         character(len=*), intent(in) :: dir, client
-        integer :: unit, ios
+        character(len=:), allocatable :: text
+        type(status_t) :: status
+        integer :: ios
 
         seq = 0
-        open (newunit=unit, file=dir//'/client-'//client, status='old', action='read', iostat=ios)
-        if (ios /= 0) return
-        read (unit, *, iostat=ios) seq
+        call file_read_all(dir//'/client-'//client, text, status)
+        if (.not. status%ok()) return
+        read (text, *, iostat=ios) seq
         if (ios /= 0) seq = 0
-        close (unit)
     end function last_seq
-
-    subroutine write_text(path, text, stat)
-        !! Replaces `path` through a rename, so readers never see half a file.
-        character(len=*), intent(in) :: path, text
-        integer, intent(out) :: stat
-        integer :: unit
-
-        open (newunit=unit, file=path//'.tmp', status='replace', action='write', iostat=stat)
-        if (stat /= 0) return
-        write (unit, '(a)', iostat=stat) text
-        close (unit)
-        if (stat == 0) then
-            if (c_rename(path//'.tmp'//c_null_char, path//c_null_char) /= 0) stat = 1
-        end if
-    end subroutine write_text
 
     subroutine make_dir(path, stat)
         character(len=*), intent(in) :: path
         integer, intent(out) :: stat
-        logical :: exists
+        type(status_t) :: status
 
-        stat = 0
-        inquire (file=path//'/.', exist=exists)
-        if (exists) return
-        if (c_mkdir(path//c_null_char, int(o'700', c_int)) /= 0) then
-            inquire (file=path//'/.', exist=exists)
-            if (.not. exists) stat = 1
-        end if
+        call folder_create(path, status, permissions=PRIVATE_FOLDER, parents=.true.)
+        stat = merge(0, 1, status%ok())
     end subroutine make_dir
 
     pure function itoa(k) result(s)
