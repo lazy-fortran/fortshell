@@ -14,4 +14,8 @@ docker run --rm -v "$root:/src:ro" -v "$root/build/server:/out" -e FPM_URL="$fpm
     cd /work
     fpm install --profile release --flag -fcheck=bounds --link-flag -static --prefix /work/installed
     install -o "${OWNER%:*}" -g "${OWNER#*:}" /work/installed/bin/fortshell /out/fortshell'
+# The host has another C library than the container.
+trial=$(mktemp -d)
+trap 'rm -rf "$trial"' EXIT
+"$root/build/server/fortshell" init --data "$trial/data" > /dev/null
 echo "$root/build/server/fortshell"
