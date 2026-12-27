@@ -12,7 +12,7 @@ module fortshell_store
     implicit none
     private
 
-    public :: store_append, store_changes_dir, store_init, store_list, store_read, &
+    public :: store_append, store_changes_dir, store_documents, store_init, store_list, store_read, &
         store_size, valid_id
 
     integer, parameter, public :: STORE_OK = 0, STORE_GAP = 1, STORE_IO = 2
@@ -133,21 +133,33 @@ contains
         close (unit)
     end subroutine store_read
 
-    function store_list(data) result(json)
-        !! {"docs":{"id":size,...}} from the change files, one per document.
+    subroutine store_documents(data, ids)
+        !! From the change files, one per document.
         character(len=*), intent(in) :: data
-        character(len=:), allocatable :: json
+        type(string_list_t), intent(out) :: ids
         type(string_list_t) :: names
         type(status_t) :: status
         integer, allocatable :: kinds(:)
         integer :: k
 
-        json = '{"docs":{'
         call folder_list(store_changes_dir(data), names, kinds, status)
         do k = 1, names%n
-            if (.not. valid_id(names%items(k)%s)) cycle
-            if (json(len(json):) /= '{') json = json//','
-            json = json//'"'//names%items(k)%s//'":'//itoa64(store_size(data, names%items(k)%s))
+            if (valid_id(names%items(k)%s)) call ids%push(names%items(k)%s)
+        end do
+    end subroutine store_documents
+
+    function store_list(data) result(json)
+        !! {"docs":{"id":size,...}}
+        character(len=*), intent(in) :: data
+        character(len=:), allocatable :: json
+        type(string_list_t) :: ids
+        integer :: k
+
+        call store_documents(data, ids)
+        json = '{"docs":{'
+        do k = 1, ids%n
+            if (k > 1) json = json//','
+            json = json//'"'//ids%items(k)%s//'":'//itoa64(store_size(data, ids%items(k)%s))
         end do
         json = json//'}}'
     end function store_list

@@ -2,8 +2,11 @@ module fortshell_auth
     !! Sign-in with a login token, then a session cookie. Only SHA-256 hashes
     !! of tokens and sessions are stored, so the data directory alone does not
     !! grant access.
-    use fortweb_proc, only: random_hex
+    use, intrinsic :: iso_fortran_env, only: int64
     use fortstd_hash, only: sha256_string
+    use fortstd_status, only: status_t
+    use fortstd_string, only: to_lower
+    use fortstd_system, only: random_bytes
     implicit none
     private
 
@@ -19,7 +22,7 @@ contains
         character(len=:), allocatable, intent(out) :: token
         integer, intent(out) :: stat
 
-        token = random_hex(32, stat)
+        call new_token(token, stat)
         if (stat /= 0) return
         call write_line(data//'/login-token.sha256', sha256_string(token), stat)
     end subroutine auth_init
@@ -42,7 +45,7 @@ contains
         close (unit)
         if (stat /= 0) return
         if (.not. same(sha256_string(token), stored)) return
-        session = random_hex(32, stat)
+        call new_token(session, stat)
         if (stat /= 0) return
         call write_line(session_file(data, session), 'session', stat)
         ok = stat == 0
@@ -71,6 +74,22 @@ contains
 
         path = data//'/sessions/'//sha256_string(session)
     end function session_file
+
+    subroutine new_token(token, stat)
+        !! 32 bytes that nobody can predict, as 64 hexadecimal digits.
+        character(len=:), allocatable, intent(out) :: token
+        integer, intent(out) :: stat
+        character(len=1) :: bytes(32)
+        character(len=64) :: digits
+        type(status_t) :: status
+
+        call random_bytes(bytes, int(size(bytes), int64), status)
+        stat = merge(0, 1, status%ok())
+        token = ''
+        if (stat /= 0) return
+        write (digits, '(32z2.2)') iachar(bytes)
+        token = to_lower(digits)
+    end subroutine new_token
 
     pure logical function is_token(s)
         character(len=*), intent(in) :: s

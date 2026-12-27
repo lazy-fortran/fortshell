@@ -37,7 +37,7 @@ test.beforeAll(async () => {
   data = await mkdtemp(join(tmpdir(), 'fortshell-server-'));
   token = await run(['init', '--data', data]);
   const port = await freePort();
-  server = spawn(binary, ['serve', '--data', data, '--web', web, '--listen', `127.0.0.1:${port}`, '--processes', '4'],
+  server = spawn(binary, ['serve', '--data', data, '--web', web, '--listen', `127.0.0.1:${port}`],
     { detached: true, stdio: 'ignore' });
   origin = `http://localhost:${port}`;
   for (let i = 0; i < 100; i++) {

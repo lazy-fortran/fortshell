@@ -1,62 +1,55 @@
 program test_server
-    !! `fortshell serve` over a real socket: sign-in, idempotent numbered
-    !! batches, gaps, log reads, change events and concurrent writers.
-    use, intrinsic :: iso_c_binding, only: c_int
-    use fortweb_posix, only: sock_bound_port, sock_close, sock_recv, sock_send_all, &
-        sock_set_timeouts, tcp_connect, tcp_listen
-    use fortweb_proc, only: proc_exit, proc_fork, proc_wait_any
-    use fortstd_system, only: system_process_id
-    use fortweb_server, only: web_serve
+    !! `fortshell serve` in a program of its own: sign-in, idempotent numbered
+    !! batches, gaps, log reads, change events and writers at the same time.
+    use, intrinsic :: iso_fortran_env, only: int64
     use fortshell_auth, only: auth_init
-    use fortshell_server, only: server_configure, server_handle
+    use fortshell_server, only: server_open, server_run, server_t
     use fortshell_store, only: store_init
+    use fortstd_network, only: connection_t, network_close, network_connect, network_receive, network_send
+    use fortstd_program, only: job_t, program_arguments, program_close, program_start, program_t
+    use fortstd_status, only: status_t
+    use fortstd_string, only: str, string_list_t
+    use fortstd_system, only: file_read_all, file_write_all, folder_create, folder_create_temporary, &
+        folder_remove_tree, program_own, time_sleep
     implicit none
 
-    interface
-        function c_setpgid(pid, pgid) bind(C, name='setpgid') result(rc)
-            import :: c_int
-            integer(c_int), value :: pid, pgid
-            integer(c_int) :: rc
-        end function c_setpgid
-
-        function c_kill(pid, sig) bind(C, name='kill') result(rc)
-            import :: c_int
-            integer(c_int), value :: pid, sig
-            integer(c_int) :: rc
-        end function c_kill
-    end interface
-
+    integer(int64), parameter :: SECOND = 1000000000_int64
     character(len=2), parameter :: CRLF = achar(13)//achar(10)
     character(len=*), parameter :: BYTES = 'Content-Type: application/octet-stream'//CRLF
     character(len=:), allocatable :: root, data, web, token, reply, cookie
-    character(len=64) :: name
-    integer :: lfd, port, stat, server, unit, k, fd, i, writer, pid, status
-    integer(c_int) :: rc
+    type(connection_t) :: stream, writers(4)
+    type(string_list_t) :: arguments
+    type(program_t) :: run
+    type(status_t) :: status
+    type(job_t) :: job
+    integer :: port, stat, k, i, writer
 
-    write (name, '(a,i0)') 'test_server_', system_process_id()
-    root = trim(name)
+    call program_arguments(arguments)
+    if (arguments%n > 0) then
+        call serve(arguments%items(1)%s)
+        stop
+    end if
+
+    call folder_create_temporary('fortshell-', root, status)
     data = root//'/data'
     web = root//'/web'
-    call execute_command_line('mkdir -p '//web)
-    open (newunit=unit, file=web//'/index.html', status='replace', action='write')
-    write (unit, '(a)') '<title>FortShell</title>'
-    close (unit)
+    call folder_create(web, status)
+    call file_write_all(web//'/index.html', '<title>FortShell</title>', status)
     call store_init(data, stat)
     call check(stat == 0, 'data directory created')
     call auth_init(data, token, stat)
     call check(stat == 0 .and. len(token) == 64, 'login token issued')
 
-    call tcp_listen('127.0.0.1', 0, lfd, stat)
-    call check(stat == 0, 'listen')
-    port = sock_bound_port(lfd)
-    server = proc_fork()
-    if (server == 0) then
-        rc = c_setpgid(0_c_int, 0_c_int)
-        call server_configure(data, web)
-        call web_serve(lfd, server_handle, 4, timeout=5)
-        call proc_exit(0)
-    end if
-    call sock_close(lfd)
+    call program_own(job%program, status)
+    call job%arguments%push(root)
+    call program_start(run, job, status)
+    do i = 1, 1000
+        call file_read_all(root//'/port', reply, status)
+        if (status%ok()) exit
+        call time_sleep(SECOND/100)
+    end do
+    read (reply, *, iostat=stat) port
+    call check(stat == 0, 'server listens')
 
     reply = request('GET / HTTP/1.1'//CRLF//CRLF)
     call check(index(reply, '<title>FortShell</title>') > 0, 'application served without sign-in')
@@ -103,31 +96,26 @@ program test_server
     call check(index(reply, '"d1":21') > 0, 'document listed with its size')
 
     ! The event stream announces the current state, then each growth.
-    call tcp_connect('127.0.0.1', port, fd, stat)
-    call sock_set_timeouts(fd, 5)
-    call sock_send_all(fd, 'GET /api/events HTTP/1.1'//CRLF//cookie//CRLF, stat)
-    reply = read_until(fd, '"size":21}')
+    call network_connect(stream, '127.0.0.1', port, status, 5*SECOND)
+    call network_send(stream, 'GET /api/events HTTP/1.1'//CRLF//cookie//CRLF, status)
+    reply = read_until(stream, '"size":21}')
     call check(index(reply, 'event: doc') > 0, 'initial event')
     reply = append('d1', 'c2', 1, 'f')
-    reply = read_until(fd, '"size":30}')
+    reply = read_until(stream, '"size":30}')
     call check(index(reply, '"id":"d1","size":30}') > 0, 'event after an append')
-    call sock_close(fd)
+    call network_close(stream, status)
 
-    ! Writers in parallel processes keep every record whole.
-    do writer = 1, 4
-        pid = proc_fork()
-        if (pid == 0) then
-            write (name, '(a,i0)') 'w', writer
-            do i = 1, 25
-                reply = append('d2', trim(name), i, repeat(achar(96 + writer), 100))
-                if (.not. status_is(reply, 200)) call proc_exit(1)
-            end do
-            call proc_exit(0)
-        end if
-    end do
-    do writer = 1, 4
-        call proc_wait_any(pid, status)
-        call check(status == 0, 'concurrent writer acknowledged every batch')
+    ! Writers at the same time keep every record whole.
+    do i = 1, 25
+        do writer = 1, 4
+            call network_connect(writers(writer), '127.0.0.1', port, status, 5*SECOND)
+            call network_send(writers(writer), closing(batch_request('d2', 'w'//str(writer), i, &
+                repeat(achar(96 + writer), 100))), status)
+        end do
+        do writer = 1, 4
+            reply = rest_of(writers(writer))
+            call check(status_is(reply, 200), 'every batch acknowledged')
+        end do
     end do
     reply = request('GET /api/docs/d2?from=0 HTTP/1.1'//CRLF//cookie//CRLF)
     do writer = 1, 4
@@ -140,22 +128,39 @@ program test_server
     reply = request('GET /api/docs HTTP/1.1'//CRLF//cookie//CRLF)
     call check(status_is(reply, 401), 'session ends with sign-out')
 
-    rc = c_kill(-int(server, c_int), 15_c_int)
-    call execute_command_line('rm -rf '//root)
+    call program_close(run, status)
+    call folder_remove_tree(root, status)
 
 contains
+
+    subroutine serve(root)
+        character(len=*), intent(in) :: root
+        type(server_t) :: server
+        type(status_t) :: status
+
+        call server_open(server, root//'/data', root//'/web', '127.0.0.1', 0, status)
+        if (.not. status%ok()) error stop 'cannot serve'
+        call file_write_all(root//'/port', str(server%web%port), status)
+        call server_run(server, status)
+        error stop 'server ended'
+    end subroutine serve
 
     function append(doc, client, seq, batch) result(reply)
         character(len=*), intent(in) :: doc, client, batch
         integer, intent(in) :: seq
         character(len=:), allocatable :: reply
-        character(len=16) :: s, n
 
-        write (s, '(i0)') seq
-        write (n, '(i0)') len(batch)
-        reply = request('POST /api/docs/'//doc//'?client='//client//'&seq='//trim(s)// &
-            ' HTTP/1.1'//CRLF//cookie//BYTES//'Content-Length: '//trim(n)//CRLF//CRLF//batch)
+        reply = request(batch_request(doc, client, seq, batch))
     end function append
+
+    function batch_request(doc, client, seq, batch) result(text)
+        character(len=*), intent(in) :: doc, client, batch
+        integer, intent(in) :: seq
+        character(len=:), allocatable :: text
+
+        text = 'POST /api/docs/'//doc//'?client='//client//'&seq='//str(seq)//' HTTP/1.1'//CRLF// &
+            cookie//BYTES//'Content-Length: '//str(len(batch))//CRLF//CRLF//batch
+    end function batch_request
 
     logical function status_is(reply, code)
         character(len=*), intent(in) :: reply
@@ -183,34 +188,46 @@ contains
     function request(text) result(reply)
         character(len=*), intent(in) :: text
         character(len=:), allocatable :: reply
-        character(len=4096) :: buf
-        integer :: fd, stat, n
+        type(connection_t) :: connection
 
-        reply = ''
-        call tcp_connect('127.0.0.1', port, fd, stat)
-        if (stat /= 0) return
-        call sock_set_timeouts(fd, 5)
-        call sock_send_all(fd, text, stat)
-        do
-            n = sock_recv(fd, buf)
-            if (n <= 0) exit
-            reply = reply//buf(1:n)
-        end do
-        call sock_close(fd)
+        call network_connect(connection, '127.0.0.1', port, status, 5*SECOND)
+        call network_send(connection, closing(text), status)
+        reply = rest_of(connection)
     end function request
 
-    function read_until(fd, marker) result(got)
-        integer, intent(in) :: fd
+    function closing(text) result(whole)
+        !! The request, with the wish that the server closes after the answer.
+        character(len=*), intent(in) :: text
+        character(len=:), allocatable :: whole
+        integer :: head
+
+        head = index(text, CRLF) + 1
+        whole = text(:head)//'Connection: close'//CRLF//text(head + 1:)
+    end function closing
+
+    function rest_of(connection) result(reply)
+        type(connection_t), intent(inout) :: connection
+        character(len=:), allocatable :: reply, part
+
+        reply = ''
+        do
+            call network_receive(connection, part, status, 5*SECOND)
+            if (.not. status%ok() .or. len(part) == 0) exit
+            reply = reply//part
+        end do
+        call network_close(connection, status)
+    end function rest_of
+
+    function read_until(connection, marker) result(got)
+        type(connection_t), intent(in) :: connection
         character(len=*), intent(in) :: marker
-        character(len=:), allocatable :: got
-        character(len=4096) :: buf
-        integer :: n
+        character(len=:), allocatable :: got, part
 
         got = ''
         do while (index(got, marker) == 0)
-            n = sock_recv(fd, buf)
-            if (n <= 0) exit
-            got = got//buf(1:n)
+            call network_receive(connection, part, status, 5*SECOND)
+            if (.not. status%ok() .or. len(part) == 0) exit
+            got = got//part
         end do
     end function read_until
 
@@ -221,7 +238,8 @@ contains
         if (.not. ok) then
             write (*, '(a)') 'FAIL: '//what
             if (allocated(reply)) write (*, '(a)') reply(1:min(len(reply), 600))
-            rc = c_kill(-int(server, c_int), 15_c_int)
+            call program_close(run, status)
+            call folder_remove_tree(root, status)
             error stop 1
         end if
     end subroutine check

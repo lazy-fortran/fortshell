@@ -5,7 +5,7 @@ After=network.target
 [Service]
 User=fortshell
 Group=fortshell
-ExecStart=/srv/fortshell/server/current/fortshell serve --data /srv/fortshell/data --web /srv/fortshell/current --listen 127.0.0.1:4180 --processes 8
+ExecStart=/srv/fortshell/server/current/fortshell serve --data /srv/fortshell/data --web /srv/fortshell/current --listen 127.0.0.1:4180
 Restart=always
 RestartSec=1
 NoNewPrivileges=true

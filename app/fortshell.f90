@@ -1,22 +1,22 @@
 program fortshell
     !! fortshell init --data DIR
-    !! fortshell serve --data DIR --web DIR [--listen HOST:PORT] [--processes N]
+    !! fortshell serve --data DIR --web DIR [--listen HOST:PORT]
     use, intrinsic :: iso_fortran_env, only: error_unit, output_unit
-    use fortweb_posix, only: activated_listen_fd, tcp_listen
-    use fortweb_server, only: web_serve
     use fortshell_auth, only: auth_init
-    use fortshell_server, only: server_configure, server_handle
+    use fortshell_server, only: server_open, server_run, server_t
     use fortshell_store, only: store_init
+    use fortstd_status, only: status_t
     implicit none
 
     character(len=:), allocatable :: command, data, web, listen, token
-    integer :: processes, lfd, stat, colon, port, i, n
+    type(server_t) :: server
+    type(status_t) :: status
+    integer :: stat, colon, port, i, n
     character(len=4096) :: arg
 
     data = ''
     web = ''
     listen = '127.0.0.1:4180'
-    processes = 8
     n = command_argument_count()
     if (n < 1) call usage()
     call get_command_argument(1, arg)
@@ -35,10 +35,6 @@ program fortshell
         case ('--listen')
             call get_command_argument(i + 1, arg)
             listen = trim(arg)
-        case ('--processes')
-            call get_command_argument(i + 1, arg)
-            read (arg, *, iostat=stat) processes
-            if (stat /= 0 .or. processes < 1) call usage()
         case default
             call usage()
         end select
@@ -56,17 +52,14 @@ program fortshell
         if (len(web) == 0) call usage()
         call store_init(data, stat)
         if (stat /= 0) call fail('cannot open '//data)
-        call server_configure(data, web)
-        lfd = activated_listen_fd()
-        if (lfd < 0) then
-            colon = index(listen, ':', back=.true.)
-            if (colon == 0) call usage()
-            read (listen(colon + 1:), *, iostat=stat) port
-            if (stat /= 0) call usage()
-            call tcp_listen(listen(1:colon - 1), port, lfd, stat)
-            if (stat /= 0) call fail('cannot listen on '//listen)
-        end if
-        call web_serve(lfd, server_handle, processes)
+        colon = index(listen, ':', back=.true.)
+        if (colon < 2) call usage()
+        read (listen(colon + 1:), *, iostat=stat) port
+        if (stat /= 0) call usage()
+        call server_open(server, data, web, listen(1:colon - 1), port, status)
+        if (.not. status%ok()) call fail('cannot serve on '//listen//': '//status%message)
+        call server_run(server, status)
+        call fail(status%message)
     case default
         call usage()
     end select
@@ -75,7 +68,7 @@ contains
 
     subroutine usage()
         write (error_unit, '(a)') 'usage: fortshell init --data DIR', &
-            '       fortshell serve --data DIR --web DIR [--listen HOST:PORT] [--processes N]'
+            '       fortshell serve --data DIR --web DIR [--listen HOST:PORT]'
         stop 2
     end subroutine usage
 
