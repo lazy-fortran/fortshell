@@ -179,15 +179,12 @@ keeps the poster:
 ## Serving and sync
 
 FortShell runs at ink.sloppy.at, presented from the iPad alone. One Fortran
-binary, `fortshell serve`, serves everything. Its HTTP layer is the
-library **fortweb**, which serves HTTP/1.1 and server-sent events (SSE) from
-Fortran over POSIX sockets through `iso_c_binding` and runs crash-isolated
-worker processes.
+binary, `fortshell serve`, serves everything. Its HTTP layer is
+**[fortweb](https://github.com/lazy-fortran/fortweb)**, which has HTTP/1.1,
+server-sent events (SSE) and static files in Fortran on the system interface of
+fortstd. One thread waits for all connections, and systemd starts the server
+again after an error. Planned are:
 
-fortweb has no upstream dependencies: only the C library and the kernel,
-reached through `iso_c_binding`. It contains:
-
-- sockets, HTTP/1.1, SSE, static files with correct types and caching
 - TLS 1.3 server, minimal modern profile: X25519, ECDSA P-256 certificate
   (Let's Encrypt), AES-128-GCM and ChaCha20-Poly1305, SHA-256 and HKDF
 - sessions, scoped tokens stored as hashes, passkey (WebAuthn) verification,
@@ -225,7 +222,7 @@ Slopshell stays unchanged. FortShell takes over once it covers the work.
 
 | Repository | Change for the first slice |
 | --- | --- |
-| fortweb (new) | HTTP/1.1 parsing and responses and POSIX sockets, static files with path containment, types and validators; SSE; forked worker processes around a handler procedure; random session tokens from `getrandom`. Depends only on fx. |
+| fortweb (new) | HTTP/1.1 server, static files with path containment, types and validators; SSE. Depends only on fortstd. |
 | fortshell | `fortshell serve` on fortweb: static files, operation log upload, SSE, session sign-in. Client: several open documents, page references with ink, deck artifacts from presenter manifests, hidden toolbar, projector window, server sync. |
 | fortui | Nothing yet. The hidden toolbar is composed by FortShell. Floating overlays are FortUI roadmap work and are taken up when FortShell needs more than one toolbar. |
 | fortink | Nothing. |

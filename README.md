@@ -129,8 +129,8 @@ parity with a native notebook application.
 
 ## Hosting
 
-`tools/build-server.sh` builds the server for the Debian host in a Debian 13
-container, with the Fortran runtime linked statically. `sh tools/deploy.sh`
+`tools/build-server.sh` builds the server in a container as one static file,
+which runs on every Linux host. `sh tools/deploy.sh`
 then installs it with the built `build/web` directory, runs it as the
 `fortshell` user under systemd, validates nginx, and provisions HTTPS with the
 existing Certbot. `FORTSHELL_SSH_TARGET` selects the SSH destination. DNS for

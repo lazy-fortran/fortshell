@@ -1,29 +1,21 @@
 #!/bin/sh
-# Builds build/server/fortshell for the Debian host behind ink.sloppy.at.
-# It is built on Debian 13 like the host, with the Fortran runtime linked
-# statically, so the host needs no compiler or Fortran libraries.
+# Builds build/server/fortshell without any library that the host would need.
+# The container has the static Fortran runtime, which Arch Linux lacks.
 set -eu
 root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
-fx=${FX_PATH:-$root/build/dependencies/fx}
-fortweb=${FORTWEB_PATH:-$root/build/dependencies/fortweb}
-for f in "$fx/src/fx_hash.f90" "$fortweb/src/fortweb_server.f90"
-do
-    test -s "$f" || { echo "missing $f: run fo build first" >&2; exit 1; }
-done
+fpm=https://github.com/fortran-lang/fpm/releases/download/v0.13.0/fpm-0.13.0-linux-x86_64-gcc-12
 mkdir -p "$root/build/server"
-docker run --rm -u 0 -v "$root:/src" -v "$fx:/fx:ro" -v "$fortweb:/fortweb:ro" \
-    -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" debian:trixie sh -euc '
-    apt-get -qq update >/dev/null
-    apt-get -qq install -y --no-install-recommends gfortran >/dev/null
-    work=$(mktemp -d)
-    cd "$work"
-    gcc -O2 -c /fx/src/proc/fx_sys.c /fx/src/proc/fx_sha256_hw.c
-    gfortran -O2 -fcheck=bounds -c /fx/src/fx_hash.f90 \
-        /fortweb/src/fortweb_posix.f90 /fortweb/src/fortweb_proc.f90 \
-        /fortweb/src/fortweb_http.f90 /fortweb/src/fortweb_static.f90 \
-        /fortweb/src/fortweb_sse.f90 /fortweb/src/fortweb_server.f90
-    gfortran -O2 -c /src/src/server/fortshell_store.f90 /src/src/server/fortshell_auth.f90 \
-        /src/src/server/fortshell_server.f90 /src/app/fortshell.f90
-    gfortran -static-libgfortran -static-libquadmath -static-libgcc -o /src/build/server/fortshell *.o
-    chown "$HOST_UID:$HOST_GID" /src/build/server/fortshell'
+docker run --rm -v "$root:/src:ro" -v "$root/build/server:/out" -e FPM_URL="$fpm" \
+    -e OWNER="$(id -u):$(id -g)" gcc:16 sh -euc '
+    curl -fsSL -o /usr/local/bin/fpm "$FPM_URL"
+    chmod +x /usr/local/bin/fpm
+    mkdir /work
+    cp -r /src/fpm.toml /src/src /src/app /work
+    cd /work
+    fpm install --profile release --flag -fcheck=bounds --link-flag -static --prefix /work/installed
+    install -o "${OWNER%:*}" -g "${OWNER#*:}" /work/installed/bin/fortshell /out/fortshell'
+# The host has another C library than the container.
+trial=$(mktemp -d)
+trap 'rm -rf "$trial"' EXIT
+"$root/build/server/fortshell" init --data "$trial/data" > /dev/null
 echo "$root/build/server/fortshell"
