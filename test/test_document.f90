@@ -1,5 +1,5 @@
 program test_document
-    use, intrinsic :: iso_c_binding, only: c_int,c_float,c_ptr,c_f_pointer
+    use, intrinsic :: iso_c_binding, only: c_int,c_float,c_f_pointer
     use fortshell_document
     implicit none
     real(c_float), pointer :: input(:,:), data(:,:)
