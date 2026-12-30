@@ -151,7 +151,7 @@ only through that interface.
 
 - **Now:** the Typst compiler in wasm (typst.ts) in a worker, if it is fast
   enough on the iPad. This is measured first on the largest deck.
-- **Target:** [tx](https://github.com/lazy-fortran/tx), our Fortran typesetter,
+- **Target:** tx, our Fortran typesetter,
   whose content tree `doc_t` and Typst source writer fit this interface. tx
   does not yet run the decks: `theme.typ` uses Typst functions with named
   arguments, `state`, `context`, `place`, `json` and loops, which the tx
