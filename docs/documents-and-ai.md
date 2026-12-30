@@ -60,7 +60,7 @@ its own diff: text diff, Word tracked changes, cell diff, page before and after.
 | [forthost](https://github.com/lazy-fortran/forthost) | Foundation | Kind registry, proposals, extension host, intent capture by key, pen and voice, model routing, ACP client, MCP server generated from an engine's operations |
 | [forthost-extensions](https://github.com/lazy-fortran/forthost-extensions) | Extensions | Language support, preview, modal editing, agents, themes, for both hosts |
 | [fortedit](https://github.com/lazy-fortran/fortedit) | Kind and host | Code kind: buffer, code view, language servers. Command `fed`. |
-| [tx](https://github.com/lazy-fortran/tx) | Engine | LaTeX, Markdown and Typst to pages with source spans |
+| tx | Engine | LaTeX, Markdown and Typst to pages with source spans |
 | fortooxml | Engine | docx and xlsx packages read and patched without loss |
 | [fortsheet](https://github.com/lazy-fortran/fortsheet) | Engine | Cells, formulas, recalculation, CSV and xlsx |
 | [fortink](https://github.com/lazy-fortran/fortink) | Engine | Strokes and ink layers |
