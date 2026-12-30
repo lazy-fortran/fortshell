@@ -12,5 +12,5 @@ comparisons must use equivalent inputs and report timer resolution and
 unsupported graphics APIs. Never infer physical Pencil latency from JavaScript
 timers or an emulated tablet viewport.
 
-Use a resident `fo gremlin` development session for Fortran changes. Keep
+Run `fo test` for Fortran changes. Keep
 dependency revisions pinned and regenerated numerical expressions reproducible.
