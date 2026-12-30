@@ -1,10 +1,10 @@
 # Documents, editors and AI
 
 One library stack serves two kinds of host. Standalone applications open one
-or a few kinds in classic windows: [fortoffice](https://github.com/lazy-fortran/fortoffice)
+or a few kinds in classic windows: fortoffice
 for Word, LaTeX and Typst pages, sheets and slides,
 [fortedit](https://github.com/lazy-fortran/fortedit) (`fed`) for source, local
-and in the terminal, and [fortphoto](https://github.com/lazy-fortran/fortphoto)
+and in the terminal, and fortphoto
 for photos. FortShell hosts every kind document-centrically on its canvas. AI
 works the same way in all of them: point at a target, type or speak a request,
 review a proposal, apply it. [design.md](design.md) describes FortShell itself.
@@ -61,11 +61,11 @@ its own diff: text diff, Word tracked changes, cell diff, page before and after.
 | [forthost-extensions](https://github.com/lazy-fortran/forthost-extensions) | Extensions | Language support, preview, modal editing, agents, themes, for both hosts |
 | [fortedit](https://github.com/lazy-fortran/fortedit) | Kind and host | Code kind: buffer, code view, language servers. Command `fed`. |
 | [tx](https://github.com/lazy-fortran/tx) | Engine | LaTeX, Markdown and Typst to pages with source spans |
-| [fortooxml](https://github.com/lazy-fortran/fortooxml) | Engine | docx and xlsx packages read and patched without loss |
+| fortooxml | Engine | docx and xlsx packages read and patched without loss |
 | [fortsheet](https://github.com/lazy-fortran/fortsheet) | Engine | Cells, formulas, recalculation, CSV and xlsx |
 | [fortink](https://github.com/lazy-fortran/fortink) | Engine | Strokes and ink layers |
-| [fortoffice](https://github.com/lazy-fortran/fortoffice) | Kinds and host | docx, WYSIWYM page, sheet and slide kinds, and the `fortoffice` application |
-| [fortphoto](https://github.com/lazy-fortran/fortphoto) | Kind and host | Photo kind with its edit list, and the `fortphoto` application |
+| fortoffice | Kinds and host | docx, WYSIWYM page, sheet and slide kinds, and the `fortoffice` application |
+| fortphoto | Kind and host | Photo kind with its edit list, and the `fortphoto` application |
 | fortshell | Host | Every kind on one canvas or in a single-document window, ink on every page, conversation history, background jobs |
 
 ```mermaid
