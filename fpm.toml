@@ -6,9 +6,9 @@ author = "Christopher Albert"
 auto-tests = true
 auto-executables = false
 [dependencies]
-fortstd = { git = "https://github.com/lazy-fortran/fortstd.git", rev = "ebe02fcfca0480b70edd64e4e1cfb676d4735f66" }
-fortweb = { git = "https://github.com/lazy-fortran/fortweb.git", rev = "677751f14ce2ab94de154a55b7aee5ad5d3edf1f" }
-fortink = { git = "https://github.com/lazy-fortran/fortink.git", rev = "a5178d31e6d6f4dded73f73ed1b75a267543629e" }
+fortstd = { git = "https://github.com/lazy-fortran/fortstd.git", rev = "6ecef9d0ccc33817b6fc8398061ef749d118e2e1" }
+fortweb = { git = "https://github.com/lazy-fortran/fortweb.git", rev = "4bfcc83280c2e288b855ab2c319d9763e28e4740" }
+fortink = { git = "https://github.com/lazy-fortran/fortink.git", rev = "e1c0ae846dfa64907e02fedbedf9ad841d7729f2" }
 [fortran]
 implicit-typing = false
 implicit-external = false
